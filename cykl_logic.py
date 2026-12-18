@@ -299,13 +299,14 @@ def klasyfikacja_generalna(grupy: list[dict], mecze: list[dict],
             "Pkt za miejsca": pm,
             "Bonusy": bo,
             "Punkty": pm + bo,
+            "Bilans gemów": gemy_z.get(naz, 0) - gemy_s.get(naz, 0),
             "Turnieje": len(turnieje_udzial.get(naz, set())),
             "_bilans": gemy_z.get(naz, 0) - gemy_s.get(naz, 0),
             "_wygrane": wygrane.get(naz, 0),
             "_last": pkt_turniej.get(naz, {}).get(last_tid, 0),
         })
 
-    kolumny = ["Zawodnik", "Pkt za miejsca", "Bonusy", "Punkty", "Turnieje"]
+    kolumny = ["Zawodnik", "Pkt za miejsca", "Bonusy", "Punkty", "Bilans gemów", "Turnieje"]
     if not wiersze:
         return pd.DataFrame(columns=kolumny)
 

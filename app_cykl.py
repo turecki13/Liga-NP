@@ -470,6 +470,9 @@ def _tabela_generalna(grupy: list[dict], mecze: list[dict], plec: str) -> None:
                      "Punkty": st.column_config.NumberColumn("Punkty"),
                      "Pkt za miejsca": st.column_config.NumberColumn("Pkt za miejsca"),
                      "Bonusy": st.column_config.NumberColumn("Bonusy (+2 do zera)"),
+                     "Bilans gemów": st.column_config.NumberColumn(
+                         "Bilans gemów", help="Gemy zdobyte − stracone w całym cyklu "
+                         "(1. kryterium przy remisie punktowym)."),
                      "Turnieje": st.column_config.NumberColumn("Turnieje"),
                  })
     if len(df) > limit:
