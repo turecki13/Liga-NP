@@ -198,8 +198,10 @@ def klasyfikacja_generalna(grupy: list[dict], mecze: list[dict],
     grupy: wiersze {TurniejID, Plec, Grupa, Zawodnik}.
     mecze: wiersze {TurniejID, Plec, Grupa, ZawodnikA, ZawodnikB, GemyA, GemyB, ...}.
 
-    Zwraca DataFrame posortowany malejąco po 'Punkty' z kolumnami:
-    Zawodnik, Pkt za miejsca, Bonusy, Punkty, Turnieje (liczba turniejów z udziałem).
+    Zwraca DataFrame z kolumnami: Zawodnik, Pkt za miejsca, Bonusy, Punkty,
+    Turnieje. Kolejność wg regulaminu §7 — przy remisie punktowym decydują
+    kolejno: bilans gemów (cały cykl) → bezpośredni pojedynek → liczba
+    zwycięstw meczowych → wynik w ostatnim turnieju → nazwisko (stabilnie).
     """
     grupy = [g for g in grupy if str(g.get("Plec", "")).strip() == plec]
     mecze = [m for m in mecze if str(m.get("Plec", "")).strip() == plec]
@@ -230,13 +232,63 @@ def klasyfikacja_generalna(grupy: list[dict], mecze: list[dict],
         klucz = (str(m.get("TurniejID", "")).strip(), str(m.get("Grupa", "")).strip())
         mecze_grupy.setdefault(klucz, []).append(m)
 
-    # Punkty za miejsca (tylko kompletne grupy) + bonusy.
+    # Punkty za miejsca (tylko kompletne grupy) + bonusy, oraz punkty per turniej.
+    pkt_turniej: dict[str, dict] = {}   # naz -> {TurniejID: punkty w tym turnieju}
     for klucz, zawodnicy in sklady.items():
+        tid = klucz[0]
         tabela = standings_grupy(zawodnicy, mecze_grupy.get(klucz, []))
         for wpis in tabela:
             naz = wpis["Zawodnik"]
-            pkt_miejsca[naz] = pkt_miejsca.get(naz, 0) + int(wpis.get("Punkty", 0))
-            bonusy[naz] = bonusy.get(naz, 0) + int(wpis.get("Bonusy", 0))
+            pts = int(wpis.get("Punkty", 0))
+            bo = int(wpis.get("Bonusy", 0))
+            pkt_miejsca[naz] = pkt_miejsca.get(naz, 0) + pts
+            bonusy[naz] = bonusy.get(naz, 0) + bo
+            pkt_turniej.setdefault(naz, {})
+            pkt_turniej[naz][tid] = pkt_turniej[naz].get(tid, 0) + pts + bo
+
+    # Statystyki z całego cyklu do rozstrzygania remisów (wszystkie rozegrane mecze).
+    import re
+    gemy_z: dict[str, int] = {}
+    gemy_s: dict[str, int] = {}
+    wygrane: dict[str, int] = {}
+    for m in mecze:
+        res = wynik_gemowy(m)
+        if res is None:
+            continue
+        a = str(m.get("ZawodnikA", "")).strip()
+        b = str(m.get("ZawodnikB", "")).strip()
+        if not a or not b:
+            continue
+        ga, gb = res
+        gemy_z[a] = gemy_z.get(a, 0) + ga
+        gemy_s[a] = gemy_s.get(a, 0) + gb
+        gemy_z[b] = gemy_z.get(b, 0) + gb
+        gemy_s[b] = gemy_s.get(b, 0) + ga
+        wygrane_z = a if ga > gb else b
+        wygrane[wygrane_z] = wygrane.get(wygrane_z, 0) + 1
+
+    # Ostatni rozegrany turniej cyklu (po numerze w TurniejID: t1, t2, …).
+    def _tnum(t: str) -> int:
+        mt = re.match(r"\D*(\d+)", str(t))
+        return int(mt.group(1)) if mt else 0
+
+    wszystkie_tid = {str(g.get("TurniejID", "")).strip() for g in grupy
+                     if str(g.get("TurniejID", "")).strip()}
+    last_tid = max(wszystkie_tid, key=_tnum) if wszystkie_tid else ""
+
+    def _h2h_wins(subset: set) -> dict:
+        """Zwycięstwa w bezpośrednich meczach wyłącznie wśród remisujących."""
+        w = {z: 0 for z in subset}
+        for m in mecze:
+            res = wynik_gemowy(m)
+            if res is None:
+                continue
+            a = str(m.get("ZawodnikA", "")).strip()
+            b = str(m.get("ZawodnikB", "")).strip()
+            if a in subset and b in subset:
+                ga, gb = res
+                w[a if ga > gb else b] += 1
+        return w
 
     wiersze = []
     for naz in pkt_miejsca:
@@ -248,16 +300,39 @@ def klasyfikacja_generalna(grupy: list[dict], mecze: list[dict],
             "Bonusy": bo,
             "Punkty": pm + bo,
             "Turnieje": len(turnieje_udzial.get(naz, set())),
+            "_bilans": gemy_z.get(naz, 0) - gemy_s.get(naz, 0),
+            "_wygrane": wygrane.get(naz, 0),
+            "_last": pkt_turniej.get(naz, {}).get(last_tid, 0),
         })
 
     kolumny = ["Zawodnik", "Pkt za miejsca", "Bonusy", "Punkty", "Turnieje"]
     if not wiersze:
         return pd.DataFrame(columns=kolumny)
 
-    df = pd.DataFrame(wiersze)
-    df = df.sort_values(["Punkty", "Pkt za miejsca", "Zawodnik"],
-                        ascending=[False, False, True]).reset_index(drop=True)
-    return df[kolumny]
+    # Kolejność wg regulaminu §7: Punkty → bilans gemów → bezpośredni pojedynek
+    #   → liczba zwycięstw meczowych → ostatni turniej → (stabilnie) nazwisko.
+    wiersze.sort(key=lambda r: (r["Punkty"], r["_bilans"]), reverse=True)
+    uporzadkowane: list[dict] = []
+    i = 0
+    while i < len(wiersze):
+        j = i
+        while (j < len(wiersze)
+               and (wiersze[j]["Punkty"], wiersze[j]["_bilans"])
+               == (wiersze[i]["Punkty"], wiersze[i]["_bilans"])):
+            j += 1
+        grupa_remis = wiersze[i:j]
+        if len(grupa_remis) > 1:
+            hw = _h2h_wins({r["Zawodnik"] for r in grupa_remis})
+            grupa_remis.sort(key=lambda r: (
+                -hw.get(r["Zawodnik"], 0),
+                -r["_wygrane"],
+                -r["_last"],
+                r["Zawodnik"].lower(),
+            ))
+        uporzadkowane.extend(grupa_remis)
+        i = j
+
+    return pd.DataFrame(uporzadkowane)[kolumny]
 
 
 def generuj_mecze_grupy(turniej_id: str, plec: str, grupa: str,
