@@ -13,7 +13,7 @@ from __future__ import annotations
 # nazwa – etykieta w zakładce, data – dzień turnieju, masters – finał?
 TURNIEJE: list[dict] = [
     {"id": "t1", "nazwa": "Turniej 1", "data": "22.11.2026", "masters": False},
-    {"id": "t2", "nazwa": "Turniej 2", "data": "19.12.2026", "masters": False},
+    {"id": "t2", "nazwa": "Turniej 2", "data": "20.12.2026", "masters": False},
     {"id": "t3", "nazwa": "Turniej 3", "data": "06.01.2027", "masters": False},
     {"id": "t4", "nazwa": "Turniej 4", "data": "07.02.2027", "masters": False},
     {"id": "t5", "nazwa": "Turniej 5", "data": "07.03.2027", "masters": False},

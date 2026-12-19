@@ -16,7 +16,7 @@
 | Turniej | Data |
 |---|---|
 | 1. turniej | 22.11.2026 |
-| 2. turniej | 19.12.2026 |
+| 2. turniej | 20.12.2026 |
 | 3. turniej | 06.01.2027 |
 | 4. turniej | 07.02.2027 |
 | 5. turniej | 07.03.2027 |
