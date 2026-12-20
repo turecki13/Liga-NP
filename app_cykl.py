@@ -297,6 +297,7 @@ def _edytor_rozpiski(mecze: list[dict], klucz: str) -> None:
         "Godzina": _blank_none(m.get("Godzina")),
         "GemyA": _gem_str(m.get("GemyA")),
         "GemyB": _gem_str(m.get("GemyB")),
+        "Walkower": cykl_logic.czy_walkower(m),
     } for m in mecze])
 
     # Opcje list rozwijanych; dołączamy ewentualne nietypowe wartości już zapisane,
@@ -313,7 +314,7 @@ def _edytor_rozpiski(mecze: list[dict], klucz: str) -> None:
 
     edited = st.data_editor(
         df, key=f"ed_{klucz}", hide_index=True, width="stretch",
-        column_order=["Mecz", "Kort", "Godzina", "GemyA", "GemyB"],
+        column_order=["Mecz", "Kort", "Godzina", "GemyA", "GemyB", "Walkower"],
         column_config={
             "Mecz": st.column_config.TextColumn("Mecz", disabled=True),
             "Kort": st.column_config.SelectboxColumn("Kort", options=kort_opcje,
@@ -326,6 +327,10 @@ def _edytor_rozpiski(mecze: list[dict], klucz: str) -> None:
             "GemyB": st.column_config.SelectboxColumn("Gemy ▶", options=C.GEMY_OPCJE,
                                                       required=False,
                                                       help="Gemy drugiego zawodnika"),
+            "Walkower": st.column_config.CheckboxColumn(
+                "W.O.", default=False,
+                help="Walkower (mecz oddany). Wpisz wynik (np. 6:0) — zaliczy się do "
+                     "tabeli, ale zwycięzca NIE dostanie bonusu +2 za wygraną do zera."),
         },
     )
     if st.button("💾 Zapisz rozpiskę i wyniki", key=f"save_{klucz}", type="primary"):
@@ -336,6 +341,8 @@ def _edytor_rozpiski(mecze: list[dict], klucz: str) -> None:
                     "Godzina": "" if pd.isna(r["Godzina"]) else str(r["Godzina"]).strip(),
                     "GemyA": _gem_zapis(r["GemyA"]),
                     "GemyB": _gem_zapis(r["GemyB"]),
+                    "Walkower": "TAK" if (not pd.isna(r.get("Walkower"))
+                                          and bool(r["Walkower"])) else "",
                 })
             st.toast("Zapisano rozpiskę i wyniki.")
             st.rerun()
