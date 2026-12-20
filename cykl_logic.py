@@ -23,6 +23,17 @@ import pandas as pd
 import cykl_config as C
 
 
+def czy_walkower(mecz: dict) -> bool:
+    """Czy mecz był walkowerem (oddany). Wynik liczy się do tabeli, ale bez bonusu."""
+    return (str(mecz.get("Walkower", "")).strip().lower()
+            in ("tak", "1", "true", "wo", "walkower", "x", "yes"))
+
+
+def czy_junior(grupa: str) -> bool:
+    """Czy grupa jest grupą Junior (poza klasyfikacją generalną)."""
+    return C.JUNIOR_ZNACZNIK in str(grupa).strip().lower()
+
+
 # --- Pojedynczy mecz ----------------------------------------------------------
 def wynik_gemowy(mecz: dict) -> tuple[int, int] | None:
     """(GemyA, GemyB) jako liczby, albo None gdy brak kompletnego wyniku."""
@@ -107,6 +118,7 @@ def standings_grupy(zawodnicy: list[str], mecze: list[dict]) -> list[dict]:
         if a not in stat or b not in stat:
             continue
         ga, gb = res
+        walk = czy_walkower(m)  # walkower: wynik liczymy, ale bez bonusu „do zera"
         stat[a]["Mecze"] += 1
         stat[b]["Mecze"] += 1
         stat[a]["Gemy zdobyte"] += ga
@@ -116,12 +128,12 @@ def standings_grupy(zawodnicy: list[str], mecze: list[dict]) -> list[dict]:
         if ga > gb:
             stat[a]["Wygrane"] += 1
             stat[b]["Przegrane"] += 1
-            if gb == 0:
+            if gb == 0 and not walk:
                 stat[a]["Bonusy"] += C.BONUS_DO_ZERA
         else:
             stat[b]["Wygrane"] += 1
             stat[a]["Przegrane"] += 1
-            if ga == 0:
+            if ga == 0 and not walk:
                 stat[b]["Bonusy"] += C.BONUS_DO_ZERA
         rozegrane.append((a, b, ga, gb))
 
@@ -203,8 +215,14 @@ def klasyfikacja_generalna(grupy: list[dict], mecze: list[dict],
     kolejno: bilans gemów (cały cykl) → bezpośredni pojedynek → liczba
     zwycięstw meczowych → wynik w ostatnim turnieju → nazwisko (stabilnie).
     """
-    grupy = [g for g in grupy if str(g.get("Plec", "")).strip() == plec]
-    mecze = [m for m in mecze if str(m.get("Plec", "")).strip() == plec]
+    # Grupy Junior są poza klasyfikacją generalną (patrz regulamin / decyzja organizatora):
+    # pomijamy je zarówno przy rosterze, jak i przy punktach oraz statystykach remisowych.
+    grupy = [g for g in grupy
+             if str(g.get("Plec", "")).strip() == plec
+             and not czy_junior(g.get("Grupa", ""))]
+    mecze = [m for m in mecze
+             if str(m.get("Plec", "")).strip() == plec
+             and not czy_junior(m.get("Grupa", ""))]
 
     # Roster: wszyscy zawodnicy tej płci, którzy są w jakiejkolwiek grupie.
     pkt_miejsca: dict[str, int] = {}
@@ -336,6 +354,45 @@ def klasyfikacja_generalna(grupy: list[dict], mecze: list[dict],
     return pd.DataFrame(uporzadkowane)[kolumny]
 
 
+def zwyciezcy_grup_junior(grupy: list[dict], mecze: list[dict],
+                          plec: str) -> list[dict]:
+    """
+    Zwycięzcy grup Junior danej płci (do wyróżnienia — poza generalną).
+
+    Zwraca listę wpisów {TurniejID, Grupa, Zawodnik, Wygrane, Różnica gemów,
+    Komplet} — po jednym na każdą grupę Junior (1. miejsce wg zwykłych reguł grupy).
+    """
+    grupy_j = [g for g in grupy
+               if str(g.get("Plec", "")).strip() == plec
+               and czy_junior(g.get("Grupa", ""))]
+    sklady: dict[tuple[str, str], list[str]] = {}
+    for g in grupy_j:
+        klucz = (str(g.get("TurniejID", "")).strip(), str(g.get("Grupa", "")).strip())
+        naz = str(g.get("Zawodnik", "")).strip()
+        if naz:
+            sklady.setdefault(klucz, []).append(naz)
+
+    mecze_j: dict[tuple[str, str], list[dict]] = {}
+    for m in mecze:
+        if str(m.get("Plec", "")).strip() != plec or not czy_junior(m.get("Grupa", "")):
+            continue
+        klucz = (str(m.get("TurniejID", "")).strip(), str(m.get("Grupa", "")).strip())
+        mecze_j.setdefault(klucz, []).append(m)
+
+    out: list[dict] = []
+    for klucz, zaw in sorted(sklady.items()):
+        tabela = standings_grupy(zaw, mecze_j.get(klucz, []))
+        if not tabela:
+            continue
+        top = tabela[0]
+        out.append({
+            "TurniejID": klucz[0], "Grupa": klucz[1], "Zawodnik": top["Zawodnik"],
+            "Wygrane": top.get("Wygrane", 0), "Różnica gemów": top.get("Różnica gemów", 0),
+            "Komplet": top.get("Miejsce") == 1,
+        })
+    return out
+
+
 def generuj_mecze_grupy(turniej_id: str, plec: str, grupa: str,
                         zawodnicy: list[str]) -> list[dict]:
     """Tworzy wiersze meczów (każdy z każdym) dla grupy — bez wyników/kortów."""
@@ -346,6 +403,6 @@ def generuj_mecze_grupy(turniej_id: str, plec: str, grupa: str,
             "ID": f"{turniej_id}-{plec}-{grupa}-{i}",
             "TurniejID": turniej_id, "Plec": plec, "Grupa": grupa,
             "ZawodnikA": a, "ZawodnikB": b,
-            "Kort": "", "Godzina": "", "GemyA": "", "GemyB": "",
+            "Kort": "", "Godzina": "", "GemyA": "", "GemyB": "", "Walkower": "",
         })
     return mecze

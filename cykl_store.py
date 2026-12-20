@@ -187,6 +187,7 @@ def zapisz_grupe(turniej_id: str, plec: str, grupa: str,
             continue
         m["Kort"] = stara.get("Kort", "")
         m["Godzina"] = stara.get("Godzina", "")
+        m["Walkower"] = stara.get("Walkower", "")
         # Przenosimy wynik z zachowaniem przypisania zawodnik → gemy,
         # nawet jeśli kolejność ZawodnikA/ZawodnikB jest inna niż poprzednio.
         if str(stara.get("ZawodnikA", "")).strip() == str(m["ZawodnikA"]).strip():

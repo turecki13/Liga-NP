@@ -50,8 +50,12 @@ WS_MECZE = "mecze"
 KOL_GRUPY = ["TurniejID", "Plec", "Grupa", "Zawodnik"]
 KOL_MECZE = [
     "ID", "TurniejID", "Plec", "Grupa",
-    "ZawodnikA", "ZawodnikB", "Kort", "Godzina", "GemyA", "GemyB",
+    "ZawodnikA", "ZawodnikB", "Kort", "Godzina", "GemyA", "GemyB", "Walkower",
 ]
+
+# Nazwa grupy traktowanej jako „Junior" (poza klasyfikacją generalną) —
+# rozpoznawana po tym podłańcuchu w nazwie grupy (bez względu na wielkość liter).
+JUNIOR_ZNACZNIK: str = "junior"
 
 # --- Sekrety / tryb danych ----------------------------------------------------
 # Sekcja w st.secrets z ID arkusza cyklu (osobny arkusz niż liga).

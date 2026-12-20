@@ -440,8 +440,26 @@ def widok_generalnej() -> None:
     tab_k, tab_m = st.tabs([f"👩 {C.PLCIE['K']}", f"👨 {C.PLCIE['M']}"])
     with tab_k:
         _tabela_generalna(grupy, mecze, "K")
+        _wyroznienie_junior(grupy, mecze, "K")
     with tab_m:
         _tabela_generalna(grupy, mecze, "M")
+        _wyroznienie_junior(grupy, mecze, "M")
+
+
+def _wyroznienie_junior(grupy: list[dict], mecze: list[dict], plec: str) -> None:
+    """Zwycięzca grupy Junior jako wyróżnienie (grupa Junior jest poza generalną)."""
+    zwyciezcy = cykl_logic.zwyciezcy_grup_junior(grupy, mecze, plec)
+    if not zwyciezcy:
+        return
+    st.markdown("<div class='ct-data'>🏅 Wyróżnienie — grupa Junior</div>",
+                unsafe_allow_html=True)
+    st.caption("Zawodnicy z grupy Junior nie są klasyfikowani w generalnej. "
+               "Wyróżniamy zwycięzcę grupy.")
+    for z in zwyciezcy:
+        t = C.turniej(z["TurniejID"]) or {}
+        etap = t.get("nazwa", z["TurniejID"])
+        stan = "" if z.get("Komplet") else "  _(w trakcie)_"
+        st.markdown(f"🥇 **{z['Zawodnik']}** — {z['Grupa']} ({etap}){stan}")
 
 
 def _tabela_generalna(grupy: list[dict], mecze: list[dict], plec: str) -> None:
