@@ -232,6 +232,34 @@ def zapisz_grupe(turniej_id: str, plec: str, grupa: str,
     _zapisz(C.WS_MECZE, inne + nowe)
 
 
+def zapisz_losowanie(turniej_id: str, przydzial: list[tuple],
+                     mecze_nowe: list[dict]) -> None:
+    """
+    Podmienia KOMPLET grup i meczów danego turnieju (oba płcie) na wynik losowania.
+
+    przydzial: lista (Plec, Grupa, [zawodnicy]); mecze_nowe: gotowe wiersze meczów
+    (z Kort/Godzina). Dane innych turniejów zostają nietknięte.
+    """
+    tid = str(turniej_id).strip()
+    grupy = [g for g in pobierz_grupy() if str(g.get("TurniejID", "")).strip() != tid]
+    for (plec, grupa, zawodnicy) in przydzial:
+        for z in zawodnicy:
+            z = str(z).strip()
+            if z:
+                grupy.append({"TurniejID": tid, "Plec": plec,
+                              "Grupa": str(grupa).strip(), "Zawodnik": z})
+    _zapisz(C.WS_GRUPY, grupy)
+
+    mecze = [m for m in pobierz_mecze() if str(m.get("TurniejID", "")).strip() != tid]
+    mecze.extend(mecze_nowe)
+    _zapisz(C.WS_MECZE, mecze)
+
+    # Utrzymaj bazę zawodników w zgodzie z wylosowanymi składami.
+    for (plec, _grupa, zawodnicy) in przydzial:
+        for z in zawodnicy:
+            dodaj_zawodnika(z, plec)
+
+
 def usun_grupe(turniej_id: str, plec: str, grupa: str) -> None:
     grupa = str(grupa).strip()
 

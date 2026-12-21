@@ -20,6 +20,7 @@ import pandas as pd
 import streamlit as st
 
 import cykl_config as C
+import cykl_draw
 import cykl_logic
 import cykl_pdf
 import cykl_store as store
@@ -225,6 +226,60 @@ def _przycisk_pdf(t: dict) -> None:
             st.exception(e)
 
 
+def _losowanie_admin(t: dict) -> None:
+    """Panel admina: wpisz uczestników → losowanie grup + automatyczny harmonogram."""
+    tid = t["id"]
+    grupy_all = store.pobierz_grupy()
+    akt = {"K": [], "M": []}
+    for g in grupy_all:
+        if str(g.get("TurniejID", "")).strip() == tid:
+            pl = str(g.get("Plec", "")).strip()
+            if pl in akt:
+                akt[pl].append(str(g.get("Zawodnik", "")).strip())
+    opcje_k = store.lista_zawodnikow("K")
+    opcje_m = store.lista_zawodnikow("M")
+
+    with st.container(border=True):
+        st.markdown("### 🎲 Losowanie grup i harmonogramu")
+        st.caption("Wybierz uczestników, liczbę kortów i godzinę startu — po kliknięciu "
+                   "wylosują się grupy (po 4, w razie potrzeby 3-osobowe) i ułoży się "
+                   "harmonogram. **Uwaga: nadpisuje to wszystkie obecne grupy i harmonogram "
+                   "tego turnieju** (również grupę Junior — dodasz ją ręcznie po losowaniu). "
+                   "Nowych graczy dodasz przyciskiem „➕ Dodaj gracza do bazy” w zakładkach niżej.")
+        with st.form(f"draw_{tid}"):
+            kob = st.multiselect("👩 Kobiety", opcje_k,
+                                 default=[z for z in akt["K"] if z in opcje_k],
+                                 key=f"drawk_{tid}")
+            mez = st.multiselect("👨 Mężczyźni", opcje_m,
+                                 default=[z for z in akt["M"] if z in opcje_m],
+                                 key=f"drawm_{tid}")
+            c1, c2 = st.columns(2)
+            n_kort = c1.number_input("Liczba kortów", min_value=1, max_value=6,
+                                     value=4, step=1, key=f"drawn_{tid}")
+            idx0 = C.GODZINY.index("09:00") if "09:00" in C.GODZINY else 0
+            start = c2.selectbox("Godzina startu", C.GODZINY, index=idx0, key=f"draws_{tid}")
+            potw = st.checkbox("Rozumiem, że to nadpisze grupy i harmonogram tego turnieju.",
+                               key=f"drawc_{tid}")
+            go = st.form_submit_button("🎲 Wylosuj grupy i ułóż harmonogram", type="primary")
+        if go:
+            if not potw:
+                st.warning("Zaznacz potwierdzenie, żeby wylosować.")
+                return
+            if len([z for z in kob if z.strip()]) < 2 and len([z for z in mez if z.strip()]) < 2:
+                st.error("Podaj co najmniej 2 osoby w którejś z kategorii.")
+                return
+            try:
+                h, m = start.split(":")
+                start_min = int(h) * 60 + int(m)
+                korty = C.KORTY[:int(n_kort)]
+                przydzial, mecze = cykl_draw.losuj_i_rozpisz(tid, kob, mez, korty, start_min)
+                store.zapisz_losowanie(tid, przydzial, mecze)
+                st.toast(f"Wylosowano {len(przydzial)} grup, rozpisano {len(mecze)} meczów.")
+                st.rerun()
+            except Exception as e:
+                st.error(f"Błąd losowania: {e}")
+
+
 def widok_turnieju(t: dict) -> None:
     c_tyt, c_pdf = st.columns([4, 1], vertical_alignment="center")
     c_tyt.markdown(f"<div class='ct-data'>📅 {t['data']} — {t['nazwa']}</div>",
@@ -235,6 +290,9 @@ def widok_turnieju(t: dict) -> None:
         st.info("🏆 **Turniej Masters (finał)** — grają zakwalifikowani z klasyfikacji "
                 "generalnej (8 K + 8 M). Format ustalają organizatorzy; składy i rozpiska "
                 "pojawią się tutaj po losowaniu.")
+
+    if _admin() and not t["masters"]:
+        _losowanie_admin(t)
 
     tab_k, tab_m = st.tabs([f"👩 {C.PLCIE['K']}", f"👨 {C.PLCIE['M']}"])
     with tab_k:
