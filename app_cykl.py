@@ -224,6 +224,7 @@ def widok_plci(turniej_id: str, plec: str) -> None:
 
     if _admin():
         _karta_nowa_grupa(turniej_id, plec, grupy)
+        _dodaj_gracza_baza(plec)
 
 
 def _karta_grupy(turniej_id: str, plec: str, grupa: str) -> None:
@@ -375,17 +376,46 @@ def _tabela_grupy(zawodnicy: list[str], mecze: list[dict]) -> None:
 # =============================================================================
 #  Panel admina: składy grup
 # =============================================================================
+def _opcje_zawodnikow(plec: str, biezacy: list[str] = ()) -> list[str]:
+    """Lista do selectboxów: pusty wybór + baza danej płci + ewentualni już przypisani."""
+    opcje = store.lista_zawodnikow(plec)
+    for z in biezacy:
+        z = str(z).strip()
+        if z and z not in opcje:
+            opcje.append(z)
+    return [""] + opcje
+
+
+def _dodaj_gracza_baza(plec: str) -> None:
+    """Przycisk/formularz dodania nowego gracza do bazy (źródło list rozwijanych)."""
+    etykieta = C.PLCIE.get(plec, plec)
+    with st.expander(f"➕ Dodaj gracza do bazy — {etykieta}"):
+        st.caption(f"W bazie: {len(store.lista_zawodnikow(plec))} zawodników "
+                   f"({etykieta}). Dodany gracz od razu pojawi się na listach wyboru.")
+        with st.form(f"addplayer_{plec}"):
+            nazwa = st.text_input("Imię i nazwisko", key=f"addp_{plec}")
+            if st.form_submit_button("Dodaj gracza", type="primary"):
+                if store.dodaj_zawodnika(nazwa, plec):
+                    st.toast(f"Dodano do bazy: {nazwa.strip()}")
+                    st.rerun()
+                else:
+                    st.warning("Pusta nazwa albo gracz już jest w bazie.")
+
+
 def _roster_admin(turniej_id: str, plec: str, grupa: str,
                   zawodnicy: list[str]) -> None:
-    """Edycja nazwisk wprost w tabeli grupy — zapis regeneruje rozpiskę meczów."""
+    """Wybór składu z listy rozwijanej — zapis regeneruje rozpiskę meczów."""
+    opcje = _opcje_zawodnikow(plec, zawodnicy)
     with st.form(f"roster_{turniej_id}_{plec}_{grupa}"):
-        st.caption("Wpisz nazwiska (do 4). Rozpiska i tabela uzupełnią się same; "
-                   "wyniki rozegranych par zostają zachowane.")
+        st.caption("Wybierz zawodników z listy (do 4). Nowych dodasz przyciskiem "
+                   "„➕ Dodaj gracza do bazy” poniżej. Wyniki rozegranych par zostają.")
         biez = (zawodnicy + [""] * C.ROZMIAR_GRUPY)[:C.ROZMIAR_GRUPY]
-        osoby = [st.text_input(f"Zawodnik {i+1}", value=biez[i],
-                               key=f"rn_{turniej_id}_{plec}_{grupa}_{i}")
+        osoby = [st.selectbox(
+                    f"Zawodnik {i+1}", opcje,
+                    index=opcje.index(biez[i]) if biez[i] in opcje else 0,
+                    key=f"rn_{turniej_id}_{plec}_{grupa}_{i}")
                  for i in range(C.ROZMIAR_GRUPY)]
-        zapisz = st.form_submit_button("💾 Zapisz nazwiska", type="primary")
+        zapisz = st.form_submit_button("💾 Zapisz skład", type="primary")
     if zapisz:
         _zapisz_sklad(turniej_id, plec, grupa, osoby)
 
@@ -393,12 +423,14 @@ def _roster_admin(turniej_id: str, plec: str, grupa: str,
 def _karta_nowa_grupa(turniej_id: str, plec: str, istniejace: list[str]) -> None:
     with st.container(border=True):
         st.markdown("### ➕ Nowa grupa")
+        opcje = _opcje_zawodnikow(plec)
         with st.form(f"new_{turniej_id}_{plec}"):
             nazwa = st.text_input("Nazwa grupy", value=_nastepna_litera(istniejace),
                                   max_chars=12)
-            st.caption("Wpisz nazwiska (do 4) — rozpiska wygeneruje się automatycznie.")
+            st.caption("Wybierz zawodników z listy (do 4) — rozpiska wygeneruje się sama.")
             c = st.columns(C.ROZMIAR_GRUPY)
-            osoby = [c[i].text_input(f"Zawodnik {i+1}", key=f"ng_{turniej_id}_{plec}_{i}")
+            osoby = [c[i].selectbox(f"Zawodnik {i+1}", opcje,
+                                    key=f"ng_{turniej_id}_{plec}_{i}")
                      for i in range(C.ROZMIAR_GRUPY)]
             if st.form_submit_button("Utwórz grupę", type="primary"):
                 _zapisz_sklad(turniej_id, plec, nazwa.strip(), osoby, nowa=True)
@@ -418,6 +450,8 @@ def _zapisz_sklad(turniej_id: str, plec: str, grupa: str,
         return
     try:
         store.zapisz_grupe(turniej_id, plec, grupa, osoby_cz)
+        for o in osoby_cz:                       # utrzymuj bazę w zgodzie ze składami
+            store.dodaj_zawodnika(o, plec)
         st.toast(f"Zapisano grupę {grupa}.")
         st.rerun()
     except Exception as e:

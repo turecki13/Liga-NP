@@ -46,8 +46,11 @@ GEMY_OPCJE: list[str] = [str(i) for i in range(0, 21)]         # 0 … 20 gemów
 # --- Nazwy zakładek arkusza Google / plików danych ----------------------------
 WS_GRUPY = "grupy"
 WS_MECZE = "mecze"
+WS_ZAWODNICY = "zawodnicy"
 
 KOL_GRUPY = ["TurniejID", "Plec", "Grupa", "Zawodnik"]
+# Baza zawodników — źródło listy rozwijanej przy układaniu składów grup.
+KOL_ZAWODNICY = ["Zawodnik", "Plec"]
 KOL_MECZE = [
     "ID", "TurniejID", "Plec", "Grupa",
     "ZawodnikA", "ZawodnikB", "Kort", "Godzina", "GemyA", "GemyB", "Walkower",

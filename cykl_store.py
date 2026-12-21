@@ -27,6 +27,7 @@ LOCAL_DIR = BASE_DIR / "data" / "cykl"
 _RODZAJE = {
     C.WS_GRUPY: C.KOL_GRUPY,
     C.WS_MECZE: C.KOL_MECZE,
+    C.WS_ZAWODNICY: C.KOL_ZAWODNICY,
 }
 
 
@@ -139,6 +140,40 @@ def pobierz_grupy() -> list[dict]:
 
 def pobierz_mecze() -> list[dict]:
     return _wczytaj(C.WS_MECZE)
+
+
+# --- Baza zawodników ----------------------------------------------------------
+def pobierz_zawodnikow() -> list[dict]:
+    return _wczytaj(C.WS_ZAWODNICY)
+
+
+def lista_zawodnikow(plec: str | None = None) -> list[str]:
+    """Posortowane nazwiska z bazy (opcjonalnie tylko danej płci), bez duplikatów."""
+    out: list[str] = []
+    for z in pobierz_zawodnikow():
+        naz = str(z.get("Zawodnik", "")).strip()
+        if not naz:
+            continue
+        zp = str(z.get("Plec", "")).strip()
+        if plec and zp and zp != plec:
+            continue
+        out.append(naz)
+    return sorted(dict.fromkeys(out), key=lambda s: s.lower())
+
+
+def dodaj_zawodnika(nazwa: str, plec: str) -> bool:
+    """Dopisuje gracza do bazy. Zwraca False, gdy pusto lub już istnieje (ta płeć)."""
+    nazwa = str(nazwa).strip()
+    plec = str(plec).strip()
+    if not nazwa:
+        return False
+    zaw = pobierz_zawodnikow()
+    if any(str(z.get("Zawodnik", "")).strip().lower() == nazwa.lower()
+           and str(z.get("Plec", "")).strip() == plec for z in zaw):
+        return False
+    zaw.append({"Zawodnik": nazwa, "Plec": plec})
+    _zapisz(C.WS_ZAWODNICY, zaw)
+    return True
 
 
 def _para_klucz(a: str, b: str) -> frozenset:
