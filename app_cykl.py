@@ -311,15 +311,27 @@ def widok_turnieju(t: dict) -> None:
     if _admin() and not t["masters"]:
         _losowanie_admin(t)
 
-    tab_k, tab_m = st.tabs([f"👩 {C.PLCIE['K']}", f"👨 {C.PLCIE['M']}"])
-    with tab_k:
+    # Czy są grupy Junior w tym turnieju → osobna zakładka.
+    juniorzy_sa = any(cykl_logic.czy_junior(g.get("Grupa", ""))
+                      for g in store.pobierz_grupy()
+                      if str(g.get("TurniejID", "")).strip() == t["id"])
+
+    etykiety = [f"👩 {C.PLCIE['K']}", f"👨 {C.PLCIE['M']}"]
+    if juniorzy_sa or _admin():
+        etykiety.append("🧒 Junior")
+    taby = st.tabs(etykiety)
+    with taby[0]:
         widok_plci(t["id"], "K")
-    with tab_m:
+    with taby[1]:
         widok_plci(t["id"], "M")
+    if len(taby) > 2:
+        with taby[2]:
+            widok_junior(t["id"])
 
 
 def widok_plci(turniej_id: str, plec: str) -> None:
-    grupy = store.nazwy_grup(turniej_id, plec)
+    # Grupy Junior mają własną zakładkę — tu ich nie pokazujemy.
+    grupy = [g for g in store.nazwy_grup(turniej_id, plec) if not cykl_logic.czy_junior(g)]
 
     if not grupy and not _admin():
         st.info("Składy pojawią się po losowaniu przez organizatorów.")
@@ -331,6 +343,29 @@ def widok_plci(turniej_id: str, plec: str) -> None:
     if _admin():
         _karta_nowa_grupa(turniej_id, plec, grupy)
         _dodaj_gracza_baza(turniej_id, plec)
+
+
+def widok_junior(turniej_id: str) -> None:
+    """Osobna zakładka grupy Junior. Wyniki NIE liczą się do generalnej — tylko wyróżnienie."""
+    grupy_all = store.pobierz_grupy()
+    jun_grupy = sorted({str(g.get("Grupa", "")).strip() for g in grupy_all
+                        if str(g.get("TurniejID", "")).strip() == turniej_id
+                        and cykl_logic.czy_junior(g.get("Grupa", ""))})
+
+    st.info("🧒 **Grupa Junior (nastolatki).** Wyniki **nie liczą się do klasyfikacji "
+            "generalnej** — przyznawane jest wyłącznie **wyróżnienie dla zwycięzcy grupy**.")
+
+    if not jun_grupy:
+        st.caption("Brak grupy Junior. Utworzysz ją losowaniem na górze "
+                   "(lista „🟡 Junior / nastolatki”).")
+        return
+
+    # Wyróżnienie — zwycięzca grupy Junior.
+    mecze_all = store.pobierz_mecze()
+    _wyroznienie_junior(grupy_all, mecze_all, "M")
+
+    for grupa in jun_grupy:
+        _karta_grupy(turniej_id, "M", grupa)
 
 
 def _karta_grupy(turniej_id: str, plec: str, grupa: str) -> None:
@@ -516,10 +551,13 @@ def _roster_admin(turniej_id: str, plec: str, grupa: str,
         st.caption("Wybierz zawodników z listy (do 4). Nowych dodasz przyciskiem "
                    "„➕ Dodaj gracza do bazy” poniżej. Wyniki rozegranych par zostają.")
         biez = (zawodnicy + [""] * C.ROZMIAR_GRUPY)[:C.ROZMIAR_GRUPY]
+        # Sygnatura składu w kluczu → po przelosowaniu selectboxy pokazują NOWY skład
+        # (bez niej Streamlit trzymałby starą wybraną wartość z session_state).
+        sig = str(abs(hash(tuple(biez))) % 1_000_000)
         osoby = [st.selectbox(
                     f"Zawodnik {i+1}", opcje,
                     index=opcje.index(biez[i]) if biez[i] in opcje else 0,
-                    key=f"rn_{turniej_id}_{plec}_{grupa}_{i}")
+                    key=f"rn_{turniej_id}_{plec}_{grupa}_{i}_{sig}")
                  for i in range(C.ROZMIAR_GRUPY)]
         zapisz = st.form_submit_button("💾 Zapisz skład", type="primary")
     if zapisz:
