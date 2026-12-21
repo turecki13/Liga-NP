@@ -224,7 +224,7 @@ def widok_plci(turniej_id: str, plec: str) -> None:
 
     if _admin():
         _karta_nowa_grupa(turniej_id, plec, grupy)
-        _dodaj_gracza_baza(plec)
+        _dodaj_gracza_baza(turniej_id, plec)
 
 
 def _karta_grupy(turniej_id: str, plec: str, grupa: str) -> None:
@@ -386,14 +386,14 @@ def _opcje_zawodnikow(plec: str, biezacy: list[str] = ()) -> list[str]:
     return [""] + opcje
 
 
-def _dodaj_gracza_baza(plec: str) -> None:
+def _dodaj_gracza_baza(turniej_id: str, plec: str) -> None:
     """Przycisk/formularz dodania nowego gracza do bazy (źródło list rozwijanych)."""
     etykieta = C.PLCIE.get(plec, plec)
     with st.expander(f"➕ Dodaj gracza do bazy — {etykieta}"):
         st.caption(f"W bazie: {len(store.lista_zawodnikow(plec))} zawodników "
                    f"({etykieta}). Dodany gracz od razu pojawi się na listach wyboru.")
-        with st.form(f"addplayer_{plec}"):
-            nazwa = st.text_input("Imię i nazwisko", key=f"addp_{plec}")
+        with st.form(f"addplayer_{turniej_id}_{plec}"):
+            nazwa = st.text_input("Imię i nazwisko", key=f"addp_{turniej_id}_{plec}")
             if st.form_submit_button("Dodaj gracza", type="primary"):
                 if store.dodaj_zawodnika(nazwa, plec):
                     st.toast(f"Dodano do bazy: {nazwa.strip()}")
