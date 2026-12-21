@@ -21,6 +21,7 @@ import streamlit as st
 
 import cykl_config as C
 import cykl_logic
+import cykl_pdf
 import cykl_store as store
 
 BASE_DIR = Path(__file__).parent
@@ -197,9 +198,39 @@ def panel_logowania() -> None:
 # =============================================================================
 #  Widok: pojedynczy turniej
 # =============================================================================
+@st.cache_data(ttl=120, show_spinner=False)
+def _pdf_harmonogram(turniej_id: str, podpis: str) -> bytes:
+    """Bajty PDF harmonogramu turnieju (cache unieważniany zmianą 'podpis')."""
+    t = C.turniej(turniej_id)
+    grupy = [g for g in store.pobierz_grupy() if str(g.get("TurniejID", "")).strip() == turniej_id]
+    mecze = [m for m in store.pobierz_mecze() if str(m.get("TurniejID", "")).strip() == turniej_id]
+    return cykl_pdf.harmonogram_pdf(t, grupy, mecze)
+
+
+def _przycisk_pdf(t: dict) -> None:
+    """Przycisk pobrania harmonogramu PDF — widoczny dla wszystkich."""
+    grupy = [g for g in store.pobierz_grupy() if str(g.get("TurniejID", "")).strip() == t["id"]]
+    if not grupy:
+        return
+    mecze = [m for m in store.pobierz_mecze() if str(m.get("TurniejID", "")).strip() == t["id"]]
+    try:
+        pdf = _pdf_harmonogram(t["id"], cykl_pdf.sygnatura(grupy, mecze))
+        st.download_button(
+            "📄 Pobierz harmonogram PDF", data=pdf,
+            file_name=f"Harmonogram_{str(t['nazwa']).replace(' ', '_')}.pdf",
+            mime="application/pdf", key=f"pdf_{t['id']}")
+    except Exception as e:
+        st.caption("⚠️ Nie udało się wygenerować PDF.")
+        with st.expander("Szczegóły (dla organizatora)"):
+            st.exception(e)
+
+
 def widok_turnieju(t: dict) -> None:
-    st.markdown(f"<div class='ct-data'>📅 {t['data']} — {t['nazwa']}</div>",
-                unsafe_allow_html=True)
+    c_tyt, c_pdf = st.columns([4, 1], vertical_alignment="center")
+    c_tyt.markdown(f"<div class='ct-data'>📅 {t['data']} — {t['nazwa']}</div>",
+                   unsafe_allow_html=True)
+    with c_pdf:
+        _przycisk_pdf(t)
     if t["masters"]:
         st.info("🏆 **Turniej Masters (finał)** — grają zakwalifikowani z klasyfikacji "
                 "generalnej (8 K + 8 M). Format ustalają organizatorzy; składy i rozpiska "
