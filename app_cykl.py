@@ -231,11 +231,18 @@ def _losowanie_admin(t: dict) -> None:
     tid = t["id"]
     grupy_all = store.pobierz_grupy()
     akt = {"K": [], "M": []}
+    jun: dict[tuple, list] = {}
     for g in grupy_all:
-        if str(g.get("TurniejID", "")).strip() == tid:
-            pl = str(g.get("Plec", "")).strip()
-            if pl in akt:
-                akt[pl].append(str(g.get("Zawodnik", "")).strip())
+        if str(g.get("TurniejID", "")).strip() != tid:
+            continue
+        pl = str(g.get("Plec", "")).strip()
+        gr = str(g.get("Grupa", "")).strip()
+        z = str(g.get("Zawodnik", "")).strip()
+        if cykl_logic.czy_junior(gr):
+            jun.setdefault((pl, gr), []).append(z)
+        elif pl in akt:
+            akt[pl].append(z)
+    junior_grupy = [(p, gr, zz) for (p, gr), zz in jun.items()]
     opcje_k = store.lista_zawodnikow("K")
     opcje_m = store.lista_zawodnikow("M")
 
@@ -258,6 +265,12 @@ def _losowanie_admin(t: dict) -> None:
                                      value=4, step=1, key=f"drawn_{tid}")
             idx0 = C.GODZINY.index("09:00") if "09:00" in C.GODZINY else 0
             start = c2.selectbox("Godzina startu", C.GODZINY, index=idx0, key=f"draws_{tid}")
+            kolejnosc = st.radio("Kolejność gier (kto dostaje wcześniejsze sloty)",
+                                 ["Kobiety najpierw", "Mężczyźni najpierw"],
+                                 horizontal=True, key=f"drawo_{tid}")
+            if junior_grupy:
+                st.caption("🟡 Grupa Junior wykryta — zostanie zachowana i rozstawiona rano "
+                           "(przed kobietami i mężczyznami).")
             potw = st.checkbox("Rozumiem, że to nadpisze grupy i harmonogram tego turnieju.",
                                key=f"drawc_{tid}")
             go = st.form_submit_button("🎲 Wylosuj grupy i ułóż harmonogram", type="primary")
@@ -272,7 +285,10 @@ def _losowanie_admin(t: dict) -> None:
                 h, m = start.split(":")
                 start_min = int(h) * 60 + int(m)
                 korty = C.KORTY[:int(n_kort)]
-                przydzial, mecze = cykl_draw.losuj_i_rozpisz(tid, kob, mez, korty, start_min)
+                przydzial, mecze = cykl_draw.losuj_i_rozpisz(
+                    tid, kob, mez, korty, start_min,
+                    kobiety_pierwsze=kolejnosc.startswith("Kobiety"),
+                    junior_grupy=junior_grupy)
                 store.zapisz_losowanie(tid, przydzial, mecze)
                 st.toast(f"Wylosowano {len(przydzial)} grup, rozpisano {len(mecze)} meczów.")
                 st.rerun()

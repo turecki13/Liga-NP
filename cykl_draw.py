@@ -45,13 +45,21 @@ def rozmiary_grup(n: int) -> list[int]:
 
 
 def _ulóż_harmonogram(mecze: list[dict], korty: list[str],
-                      start_min: int, dlugosc: int = 40) -> None:
-    """Przydziela każdemu meczowi Kort i Godzinę (modyfikuje słowniki w miejscu)."""
+                      start_min: int, dlugosc: int = 40,
+                      ranga=None) -> None:
+    """Przydziela każdemu meczowi Kort i Godzinę (modyfikuje słowniki w miejscu).
+
+    `ranga` (opcjonalnie) — funkcja mecz→liczba; mecze o niższej randze trafiają
+    do wcześniejszych slotów (np. Junior/kobiety najpierw).
+    """
     pozostale = list(mecze)
+    if ranga is not None:
+        pozostale.sort(key=ranga)
     grane: dict[str, set] = defaultdict(set)   # zawodnik -> zajęte sloty
     przydzial: dict[int, tuple[int, str]] = {}  # id(mecz) -> (slot, kort)
     liczba_kortow = max(1, len(korty))
     slot = 0
+    pusty_z_rzedu = 0
     bezpiecznik = 0
     while pozostale and bezpiecznik < 10000:
         bezpiecznik += 1
@@ -78,10 +86,21 @@ def _ulóż_harmonogram(mecze: list[dict], korty: list[str],
                 wybrani.append(m)
                 zajeci.add(a); zajeci.add(b)
 
-        if not wybrani:  # zabezpieczenie przed zapętleniem (same konflikty)
-            m = pozostale[0]
-            wybrani = [m]
+        if not wybrani:
+            # Zakleszczenie: wszyscy pozostali grali w 2 poprzednich slotach.
+            # Zostaw slot pusty — to „odblokuje" ich w następnym (bez serii 3 z rzędu).
+            pusty_z_rzedu += 1
+            if pusty_z_rzedu >= 2:  # awaryjnie, by nie zapętlić (wyjątkowo dopuść wstawienie)
+                m = pozostale[0]
+                przydzial[id(m)] = (slot, korty[0])
+                grane[str(m.get("ZawodnikA", "")).strip()].add(slot)
+                grane[str(m.get("ZawodnikB", "")).strip()].add(slot)
+                pozostale.remove(m)
+                pusty_z_rzedu = 0
+            slot += 1
+            continue
 
+        pusty_z_rzedu = 0
         for i, m in enumerate(wybrani):
             przydzial[id(m)] = (slot, korty[i % liczba_kortow])
             grane[str(m.get("ZawodnikA", "")).strip()].add(slot)
@@ -98,16 +117,28 @@ def _ulóż_harmonogram(mecze: list[dict], korty: list[str],
 
 def losuj_i_rozpisz(turniej_id: str, kobiety: list[str], mezczyzni: list[str],
                     korty: list[str], start_min: int,
+                    kobiety_pierwsze: bool = True,
+                    junior_grupy: list[tuple] | None = None,
                     seed: int | None = None) -> tuple[list[tuple], list[dict]]:
     """
-    Losuje grupy (osobno K i M) i układa wspólny harmonogram.
+    Losuje grupy (osobno K i M) i układa wspólny harmonogram z priorytetem czasowym.
 
-    Zwraca (przydzial, mecze), gdzie przydzial to lista (Plec, Grupa, [zawodnicy]),
-    a mecze to komplet meczów z ustawionym Kort/Godzina (bez wyników).
+    kobiety_pierwsze: True → kobiety dostają wcześniejsze sloty, False → mężczyźni.
+    junior_grupy: istniejące grupy Junior [(Plec, Grupa, [zawodnicy])] — NIE są
+      losowane, ale ich mecze zostają rozstawione ZAWSZE jako pierwsze (rano).
+
+    Zwraca (przydzial, mecze): przydzial to wylosowane grupy K/M (bez Juniora),
+    mecze to komplet meczów (K/M + Junior) z ustawionym Kort/Godzina, bez wyników.
     """
     rng = random.Random(seed)
     przydzial: list[tuple] = []
     mecze_all: list[dict] = []
+
+    # Mecze grup Junior (istniejące) — generujemy, ale nie losujemy składu.
+    for (plec, grupa, zawodnicy) in (junior_grupy or []):
+        zawodnicy = [str(z).strip() for z in zawodnicy if str(z).strip()]
+        if len(zawodnicy) >= 2:
+            mecze_all += cykl_logic.generuj_mecze_grupy(turniej_id, plec, grupa, zawodnicy)
 
     for plec, lista in (("K", list(kobiety)), ("M", list(mezczyzni))):
         lista = [str(z).strip() for z in lista if str(z).strip()]
@@ -123,5 +154,15 @@ def losuj_i_rozpisz(turniej_id: str, kobiety: list[str], mezczyzni: list[str],
             przydzial.append((plec, grupa, czlonkowie))
             mecze_all += cykl_logic.generuj_mecze_grupy(turniej_id, plec, grupa, czlonkowie)
 
-    _ulóż_harmonogram(mecze_all, korty, start_min)
+    def _ranga(m: dict) -> tuple:
+        gr = str(m.get("Grupa", "")); p = str(m.get("Plec", "")).strip()
+        if cykl_logic.czy_junior(gr):          # Junior zawsze najpierw (rano)
+            r = 0
+        elif p == "K":
+            r = 1 if kobiety_pierwsze else 2
+        else:
+            r = 1 if not kobiety_pierwsze else 2
+        return (r, gr, str(m.get("ID", "")))
+
+    _ulóż_harmonogram(mecze_all, korty, start_min, ranga=_ranga)
     return przydzial, mecze_all

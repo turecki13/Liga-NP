@@ -241,7 +241,10 @@ def zapisz_losowanie(turniej_id: str, przydzial: list[tuple],
     (z Kort/Godzina). Dane innych turniejów zostają nietknięte.
     """
     tid = str(turniej_id).strip()
-    grupy = [g for g in pobierz_grupy() if str(g.get("TurniejID", "")).strip() != tid]
+    # Zostaw grupy innych turniejów oraz grupę Junior tego turnieju (nielosowana).
+    grupy = [g for g in pobierz_grupy()
+             if str(g.get("TurniejID", "")).strip() != tid
+             or cykl_logic.czy_junior(g.get("Grupa", ""))]
     for (plec, grupa, zawodnicy) in przydzial:
         for z in zawodnicy:
             z = str(z).strip()
