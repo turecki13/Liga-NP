@@ -231,7 +231,7 @@ def _losowanie_admin(t: dict) -> None:
     tid = t["id"]
     grupy_all = store.pobierz_grupy()
     akt = {"K": [], "M": []}
-    jun: dict[tuple, list] = {}
+    akt_junior: list[str] = []
     for g in grupy_all:
         if str(g.get("TurniejID", "")).strip() != tid:
             continue
@@ -239,20 +239,21 @@ def _losowanie_admin(t: dict) -> None:
         gr = str(g.get("Grupa", "")).strip()
         z = str(g.get("Zawodnik", "")).strip()
         if cykl_logic.czy_junior(gr):
-            jun.setdefault((pl, gr), []).append(z)
-        elif pl in akt:
+            if z:
+                akt_junior.append(z)
+        elif pl in akt and z:
             akt[pl].append(z)
-    junior_grupy = [(p, gr, zz) for (p, gr), zz in jun.items()]
     opcje_k = store.lista_zawodnikow("K")
     opcje_m = store.lista_zawodnikow("M")
+    opcje_junior = sorted(set(opcje_k) | set(opcje_m) | set(akt_junior), key=lambda s: s.lower())
 
     with st.container(border=True):
         st.markdown("### 🎲 Losowanie grup i harmonogramu")
-        st.caption("Wybierz uczestników, liczbę kortów i godzinę startu — po kliknięciu "
-                   "wylosują się grupy (po 4, w razie potrzeby 3-osobowe) i ułoży się "
-                   "harmonogram. **Uwaga: nadpisuje to wszystkie obecne grupy i harmonogram "
-                   "tego turnieju** (również grupę Junior — dodasz ją ręcznie po losowaniu). "
-                   "Nowych graczy dodasz przyciskiem „➕ Dodaj gracza do bazy” w zakładkach niżej.")
+        st.caption("Wybierz uczestników (Kobiety, Mężczyźni, Junior), liczbę kortów i "
+                   "godzinę startu — po kliknięciu wylosują się grupy (po 4, w razie potrzeby "
+                   "3-osobowe) i ułoży się harmonogram. **Uwaga: nadpisuje to wszystkie obecne "
+                   "grupy i harmonogram tego turnieju.** Junior (nastolatki) zostaje rozstawiony "
+                   "zawsze rano. Nowych graczy dodasz przyciskiem „➕ Dodaj gracza do bazy” niżej.")
         with st.form(f"draw_{tid}"):
             kob = st.multiselect("👩 Kobiety", opcje_k,
                                  default=[z for z in akt["K"] if z in opcje_k],
@@ -260,6 +261,9 @@ def _losowanie_admin(t: dict) -> None:
             mez = st.multiselect("👨 Mężczyźni", opcje_m,
                                  default=[z for z in akt["M"] if z in opcje_m],
                                  key=f"drawm_{tid}")
+            nast = st.multiselect("🟡 Junior / nastolatki (grają rano)", opcje_junior,
+                                  default=[z for z in akt_junior if z in opcje_junior],
+                                  key=f"drawj_{tid}")
             c1, c2 = st.columns(2)
             n_kort = c1.number_input("Liczba kortów", min_value=1, max_value=6,
                                      value=4, step=1, key=f"drawn_{tid}")
@@ -268,9 +272,6 @@ def _losowanie_admin(t: dict) -> None:
             kolejnosc = st.radio("Kolejność gier (kto dostaje wcześniejsze sloty)",
                                  ["Kobiety najpierw", "Mężczyźni najpierw"],
                                  horizontal=True, key=f"drawo_{tid}")
-            if junior_grupy:
-                st.caption("🟡 Grupa Junior wykryta — zostanie zachowana i rozstawiona rano "
-                           "(przed kobietami i mężczyznami).")
             potw = st.checkbox("Rozumiem, że to nadpisze grupy i harmonogram tego turnieju.",
                                key=f"drawc_{tid}")
             go = st.form_submit_button("🎲 Wylosuj grupy i ułóż harmonogram", type="primary")
@@ -278,7 +279,8 @@ def _losowanie_admin(t: dict) -> None:
             if not potw:
                 st.warning("Zaznacz potwierdzenie, żeby wylosować.")
                 return
-            if len([z for z in kob if z.strip()]) < 2 and len([z for z in mez if z.strip()]) < 2:
+            licz = [len([z for z in grp if z.strip()]) for grp in (kob, mez, nast)]
+            if max(licz) < 2:
                 st.error("Podaj co najmniej 2 osoby w którejś z kategorii.")
                 return
             try:
@@ -286,9 +288,8 @@ def _losowanie_admin(t: dict) -> None:
                 start_min = int(h) * 60 + int(m)
                 korty = C.KORTY[:int(n_kort)]
                 przydzial, mecze = cykl_draw.losuj_i_rozpisz(
-                    tid, kob, mez, korty, start_min,
-                    kobiety_pierwsze=kolejnosc.startswith("Kobiety"),
-                    junior_grupy=junior_grupy)
+                    tid, kob, mez, nast, korty, start_min,
+                    kobiety_pierwsze=kolejnosc.startswith("Kobiety"))
                 store.zapisz_losowanie(tid, przydzial, mecze)
                 st.toast(f"Wylosowano {len(przydzial)} grup, rozpisano {len(mecze)} meczów.")
                 st.rerun()

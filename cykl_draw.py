@@ -116,30 +116,40 @@ def _ulóż_harmonogram(mecze: list[dict], korty: list[str],
 
 
 def losuj_i_rozpisz(turniej_id: str, kobiety: list[str], mezczyzni: list[str],
-                    korty: list[str], start_min: int,
+                    nastolatki: list[str], korty: list[str], start_min: int,
                     kobiety_pierwsze: bool = True,
-                    junior_grupy: list[tuple] | None = None,
                     seed: int | None = None) -> tuple[list[tuple], list[dict]]:
     """
-    Losuje grupy (osobno K i M) i układa wspólny harmonogram z priorytetem czasowym.
+    Losuje grupy (Junior + K + M) i układa wspólny harmonogram z priorytetem czasowym.
 
+    nastolatki: uczestnicy grupy Junior — losowani w grupy „Junior A/B…" (Płeć M)
+      i ZAWSZE rozstawiani jako pierwsi (rano), niezależnie od kolejności K/M.
     kobiety_pierwsze: True → kobiety dostają wcześniejsze sloty, False → mężczyźni.
-    junior_grupy: istniejące grupy Junior [(Plec, Grupa, [zawodnicy])] — NIE są
-      losowane, ale ich mecze zostają rozstawione ZAWSZE jako pierwsze (rano).
 
-    Zwraca (przydzial, mecze): przydzial to wylosowane grupy K/M (bez Juniora),
-    mecze to komplet meczów (K/M + Junior) z ustawionym Kort/Godzina, bez wyników.
+    Zwraca (przydzial, mecze): przydzial to wszystkie wylosowane grupy
+    [(Plec, Grupa, [zawodnicy])], mecze to komplet meczów z Kort/Godzina (bez wyników).
     """
     rng = random.Random(seed)
     przydzial: list[tuple] = []
     mecze_all: list[dict] = []
 
-    # Mecze grup Junior (istniejące) — generujemy, ale nie losujemy składu.
-    for (plec, grupa, zawodnicy) in (junior_grupy or []):
-        zawodnicy = [str(z).strip() for z in zawodnicy if str(z).strip()]
-        if len(zawodnicy) >= 2:
-            mecze_all += cykl_logic.generuj_mecze_grupy(turniej_id, plec, grupa, zawodnicy)
+    # Juniorzy nie mogą jednocześnie grać w K/M — usuń ich z tamtych list.
+    nast = list(dict.fromkeys(str(z).strip() for z in (nastolatki or []) if str(z).strip()))
+    nast_set = {z.lower() for z in nast}
+    kobiety = [z for z in kobiety if str(z).strip().lower() not in nast_set]
+    mezczyzni = [z for z in mezczyzni if str(z).strip().lower() not in nast_set]
 
+    # --- Junior: losowane grupy, nazwa z „Junior" (→ zawsze rano, poza generalną) ---
+    if len(nast) >= 2:
+        rng.shuffle(nast)
+        idx = 0; litera = ord("A")
+        for rozmiar in rozmiary_grup(len(nast)):
+            grupa = f"Junior {chr(litera)}"; litera += 1
+            czlonkowie = nast[idx:idx + rozmiar]; idx += rozmiar
+            przydzial.append(("M", grupa, czlonkowie))
+            mecze_all += cykl_logic.generuj_mecze_grupy(turniej_id, "M", grupa, czlonkowie)
+
+    # --- Kobiety i Mężczyźni ---
     for plec, lista in (("K", list(kobiety)), ("M", list(mezczyzni))):
         lista = [str(z).strip() for z in lista if str(z).strip()]
         lista = list(dict.fromkeys(lista))  # usuń duplikaty, zachowaj kolejność
